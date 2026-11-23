@@ -96,7 +96,7 @@ static uint64_t hash_modules(Cache &cache, const std::vector<std::string> &modul
     uint64_t h = fingerprint_seed;
 
     for (const auto &module : modules)
-        h = hash64_combine(h, hash_file(cache, cache.mod_paths.at(module)));
+        h = hash64_combine(h, hash_file(cache, cache.bmi_paths.at(module)));
 
     return h;
 }
@@ -221,7 +221,6 @@ static bool configure_modules(
         auto [cc, pcm] = make_module_command(self, profile, cache, build_dir, mod_path, mod_name, bmi_flags);
         push_unique(cc.modnames, transitive_names);
 
-        cache.mod_paths[mod_name] = cc.file;
         cache.bmi_paths[mod_name] = (build_dir / pcm).string();
 
         cc.fp = make_fingerprint(cache, cc);
@@ -417,7 +416,7 @@ void Target::configure(const Profile &profile, Cache &cache, std::string_view ty
 
     std::vector<std::string> objs;
     std::vector<std::string> archive_objects;
-    std::vector<std::string> bmi_flags;
+    std::vector<std::string> bmi_flags = {"-fmodules-reduced-bmi"};
     add_bmi_flags(cache, transitive_modules, bmi_flags);
 
     bool recompile  = false;

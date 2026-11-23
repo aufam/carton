@@ -19,8 +19,11 @@ else()
     message(STATUS "CARTON_BUILD_TESTS  : ${CARTON_BUILD_TESTS}")
 endif()
 
-if (APPLE AND CARTON_GITHUB_ACTION)
-    add_compile_options("--config-system-dir=/opt/homebrew/etc/clang")
+if(CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
+    add_compile_options("-fmodules-reduced-bmi")
+    if (APPLE AND CARTON_GITHUB_ACTION)
+        add_compile_options("--config-system-dir=/opt/homebrew/etc/clang")
+    endif()
 endif()
 
 include(cmake/CPM.cmake)
