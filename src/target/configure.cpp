@@ -221,13 +221,13 @@ static std::pair<CompileCommand, std::string> make_module_command(
     cc.command_pcm =
         f( //
            // "{} {} -std=c++{} {} {} "
-            "{} {} -std=c++{} "
+            "{} {} -std=c++{} {} "
             "-o '{}' -c '{}'",
             profile.cxx,
             cache.common_flags,
             cache.cppm_standard,
             // fmt::join(self.flags, " "), // TODO: should not needed here
-            // fmt::join(bmi_flags, " "),  // TODO: should not needed here
+            fmt::join(bmi_flags, " "), // TODO: should not needed here
             cc.output,
             pcm
         );
@@ -266,14 +266,16 @@ static std::pair<CompileCommand, std::string> make_module_command(
 
         spdlog::info("precompiling: {}", mod_path.string());
         std::string errmsg;
-        reproc::run(
+        auto [ret, ec] = reproc::run(
             std::vector<std::string_view>{"sh", "-c", precompile_cmd}, opt, reproc::sink::null, reproc::sink::string(errmsg)
         );
 
-        if (!errmsg.empty()) {
-            cache.bmi_error += errmsg;
-        } else {
+        if (ret == 0) {
             fingerprints[bmi] = std::move(fp);
+            if (!errmsg.empty())
+                fmt::println(stderr, "{}", errmsg);
+        } else {
+            cache.bmi_error += errmsg;
         }
     }
 
