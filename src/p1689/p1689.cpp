@@ -9,14 +9,6 @@ module;
 module carton;
 import cpx.yy_json;
 
-namespace {
-    struct Module {
-        std::string              name;
-        std::vector<std::string> imports;
-        std::string              path;
-    };
-} // namespace
-
 static Module
 parse_module_p1689(const std::string &scanner, const fs::path &working_dir, const std::string &file, const std::string &cc) {
     std::string     working_dir_str = working_dir.string();
@@ -42,7 +34,7 @@ parse_module_p1689(const std::string &scanner, const fs::path &working_dir, cons
     // fmt::println(stderr, "{}", json);
     auto p = cpx::yy_json::parse<p1689>(json);
     // fmt::println(stderr, "{}:{}", p.version, p.revision);
-    return {.name = p.name(), .imports = p.deps(), .path = file};
+    return {.name = p.name(), .imports = p.deps()};
 }
 
 
@@ -137,6 +129,35 @@ std::vector<std::string> sort_modules_p1689(
 
     files = std::move(sorted_files);
     ccs   = std::move(sorted_ccs);
+
+    return order;
+}
+
+std::vector<std::string> sort_modules(std::vector<std::string> &files, std::vector<Module> &modules) {
+    auto graph = build_graph(modules);
+    auto order = topo_sort(graph);
+
+    std::unordered_map<std::string, size_t> rank;
+    rank.reserve(order.size());
+    for (size_t i = 0; i < order.size(); ++i)
+        rank.emplace(order[i], i);
+
+    std::vector<size_t> indices(modules.size());
+    std::iota(indices.begin(), indices.end(), 0);
+
+    std::sort(indices.begin(), indices.end(), [&](size_t a, size_t b) {
+        return rank.at(modules[a].name) < rank.at(modules[b].name);
+    });
+
+    // Reorder files.
+    std::vector<std::string> sorted_files;
+    sorted_files.reserve(files.size());
+
+    for (auto i : indices) {
+        sorted_files.push_back(std::move(files[i]));
+    }
+
+    files = std::move(sorted_files);
 
     return order;
 }

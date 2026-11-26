@@ -11,6 +11,9 @@ import :compile_command;
 import :fingerprint;
 
 export struct Cache {
+    /// module name and its absolute module TU path
+    std::unordered_map<std::string, std::string> mod_paths;
+
     /// module name and its absolute BMI path
     std::unordered_map<std::string, std::string> bmi_paths;
 
@@ -40,4 +43,7 @@ export struct Cache {
 
     /// hash map for
     std::unordered_map<std::string, bool> recompiles;
+
+    /// bmi compilation error
+    mutable std::string bmi_error;
 };

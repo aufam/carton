@@ -252,15 +252,7 @@ int Carton::Cartonx(int argc, char **argv) {
     };
 
     try {
-        CompileCommand::compile_multi(fp_map, cache.compile_commands, true);
-    } catch (std::exception &e) {
-        fp_update();
-        spdlog::error("Failed to compile modules: {}", e.what());
-        return 1;
-    }
-
-    try {
-        CompileCommand::compile_multi(fp_map, cache.compile_commands, false);
+        CompileCommand::compile_multi(fp_map, cache.hash_history, cache.compile_commands);
     } catch (std::exception &e) {
         fp_update();
         spdlog::error("Failed to compile: {}", e.what());

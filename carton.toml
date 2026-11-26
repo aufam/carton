@@ -1,4 +1,5 @@
 #:schema ./carton-schema.json
+#:tombi toml-version = "v1.1.0"
 
 [package]
 name = "carton"
@@ -22,7 +23,7 @@ path = "tests/"
 required-features = ["gtest"]
 
 [dependencies]
-cpx = { version = "0.1.0", features = ["cli", "fmt", "json", "toml"] }
+cpx = { version = "0.2.0", features = ["cli", "fmt", "json", "toml"] }
 spdlog = "1.17.0"
 xxhash = "0.8.3"
 reproc = "14.2.7"

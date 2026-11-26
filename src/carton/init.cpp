@@ -22,7 +22,8 @@ int Carton::Init(Package &args) {
     std::tuple carton = {cpx::field_ref(args) = "package"};
 
     // TODO
-    of << "#:schema https://raw.githubusercontent.com/aufam/carton/main/carton-schema.json\n\n";
+    of << "#:schema https://raw.githubusercontent.com/aufam/carton/main/carton-schema.json\n";
+    of << "#:tombi toml-version = \"v1.1.0\"\n\n";
     of << cpx::toruniina_toml::io << carton;
     of << "[dependencies]\n";
 

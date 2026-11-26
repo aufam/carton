@@ -3,27 +3,24 @@ module;
 #include <string>
 #include <vector>
 #include <unordered_map>
+#include <cstdint>
 
 module carton;
 
-static std::unordered_map<std::string, Fingerprint> &fingerprint_of(
-    std::unordered_map<std::string, std::unordered_map<std::string, Fingerprint>> &self, const std::string &build_dir
-) {
-    if (auto it = self.find(build_dir); it != self.end())
-        return it->second;
+uint64_t hash_depfiles(std::unordered_map<std::string, uint64_t> &hash_history, const fs::path &depfile);
 
-    return self[build_dir] = Fingerprint::parse(build_dir);
-}
+std::unordered_map<std::string, Fingerprint> &
+fingerprint_of(std::unordered_map<std::string, std::unordered_map<std::string, Fingerprint>> &self, const std::string &build_dir);
 
 void CompileCommand::compile_multi(
     std::unordered_map<std::string, std::unordered_map<std::string, Fingerprint>> &fingerprint_map,
-    const std::vector<CompileCommand>                                             &commands,
-    bool                                                                           precompile
+    std::unordered_map<std::string, uint64_t>                                     &hash_history,
+    const std::vector<CompileCommand>                                             &commands
 ) {
     std::vector<size_t> indices;
     for (size_t i = 0; i < commands.size(); ++i) {
         auto &cc = commands[i];
-        if (cc.is_precompile == precompile && !cc.is_done)
+        if (!cc.is_done)
             indices.push_back(i);
     }
 
@@ -39,13 +36,20 @@ void CompileCommand::compile_multi(
                 print_end_progress();
 
             current_title = cc.title;
-            print_status(precompile ? "Precompiling" : "Compiling", cc.title);
+            print_status("Compiling", cc.title);
         }
         print_progress("Building", i, indices.size());
 
         cc.compile();
 
-        auto &fingerprints      = fingerprint_of(fingerprint_map, cc.directory);
+        auto &fingerprints = fingerprint_of(fingerprint_map, cc.directory);
+
+        // hash_depfiles again on non module TU
+        if (cc.command_pcm.empty() && cc.file != "__dummy__.c") {
+            const_cast<CompileCommand &>(cc).fp.deps =
+                f("{:016x}", hash_depfiles(hash_history, fs::path(cc.directory) / cc.depfile));
+        }
+
         fingerprints[cc.output] = cc.fp;
     }
 

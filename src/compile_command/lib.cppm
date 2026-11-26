@@ -3,6 +3,7 @@ module;
 #include <string>
 #include <vector>
 #include <unordered_map>
+#include <cstdint>
 
 export module carton:compile_command;
 import :fingerprint;
@@ -23,16 +24,17 @@ export struct CompileCommand {
 
     std::string              depfile;
     std::vector<std::string> modnames;
+    std::string              command_pcm;
     std::string              title;
     Fingerprint              fp;
-    bool                     is_done       = false;
-    bool                     is_precompile = false;
-    bool                     is_ar         = false;
+    bool                     is_done = false;
+    bool                     is_ar   = false;
 
-    void        compile() const;
+    void compile() const;
+
     static void compile_multi(
         std::unordered_map<std::string, std::unordered_map<std::string, Fingerprint>> &fingerprint_map,
-        const std::vector<CompileCommand>                                             &commands,
-        bool                                                                           precompile = false
+        std::unordered_map<std::string, uint64_t>                                     &hash_history,
+        const std::vector<CompileCommand>                                             &commands
     );
 };

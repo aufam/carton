@@ -116,6 +116,6 @@ void Profiles::check_module_support() {
     }
     if (release._module_support) {
         release._module_scanner = get_scanner(release.cxx);
-        spdlog::info("profile.dev._module_scanner={}", release._module_scanner);
+        spdlog::info("profile.release._module_scanner={}", release._module_scanner);
     }
 }

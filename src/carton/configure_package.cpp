@@ -155,14 +155,12 @@ std::vector<Target *> Carton::configure_package(
             // TODO: configure extra in this?
         }
 
-        target.configure_module(profile, *cache);
         target.configure(profile, *cache);
         required_targets.push_back(&target);
     }
 
     if (first) {
         main_target.add_dependencies(required_targets);
-        main_target.configure_module(profile, *cache);
         main_target.configure(profile, *cache);
     }
 
@@ -242,7 +240,6 @@ std::vector<Target *> Carton::configure_extras(
             target.add_dependencies(deps, true, true);
         }
 
-        target.configure_module(profile, *self.cache);
         target.configure(profile, *self.cache);
     }
 

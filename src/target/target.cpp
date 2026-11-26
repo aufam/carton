@@ -35,26 +35,6 @@ static bool check_os_continue(std::string &str) {
     return false;
 }
 
-static std::vector<std::string> collect_module_names(Target &self, const Profile &profile, const Cache &cache) {
-    std::vector<std::string> commands;
-    commands.reserve(self.mod.size());
-
-    for (fs::path mod : self.mod) {
-        commands.push_back(
-            f( //
-                "{} {} -std=c++{} -x c++-module {} -c '{}'",
-                profile._module_compiler,
-                cache.common_flags,
-                cache.cppm_standard,
-                fmt::join(self.flags, " "),
-                (self.working_dir / mod).string()
-            )
-        );
-    }
-
-    return sort_modules_p1689(profile._module_scanner, self.working_dir, self.mod, commands);
-}
-
 static void apply(Target &self, const Dependency &dep) {
     if (!dep.pre.empty()) {
         spdlog::info("running pre command for dep={:?} pre={:?}", dep.name, dep.pre);
@@ -186,12 +166,6 @@ void Target::add_dependency(Target &other, bool public_, bool extend) {
 void Target::add_dependencies(const std::vector<Target *> &deps, bool public_, bool extend) {
     for (auto dep : deps) {
         add_dependency(*dep, public_, extend);
-    }
-}
-
-void Target::configure_module(const Profile &profile, const Cache &cache) {
-    if (profile._module_support) {
-        modules = collect_module_names(*this, profile, cache);
     }
 }
 

@@ -5,10 +5,12 @@ module;
 #include <vector>
 #include <algorithm>
 #include <xxhash.h>
+#include <reproc++/run.hpp>
 #include <spdlog/spdlog.h>
 
 module carton;
 import cpx.fmt;
+import cpx.yy_json;
 
 static constexpr uint64_t fingerprint_seed = 0x1342702b2f5dd293;
 
@@ -34,7 +36,9 @@ static uint64_t hash64_combine(uint64_t h, uint64_t v) {
 }
 
 static std::vector<std::string> parse_depfile(const fs::path &path) {
+    // fmt::println("[DEBUG] opening : {}", path.string());
     std::ifstream in(path);
+    // fmt::println("[DEBUG] ok : {}", path.string());
     if (!in) {
         return {};
     }
@@ -69,9 +73,9 @@ static std::vector<std::string> parse_depfile(const fs::path &path) {
     return result;
 }
 
-static uint64_t hash_file(Cache &self, const std::string &file) {
+static uint64_t hash_file(std::unordered_map<std::string, uint64_t> &hash_history, const std::string &file) {
     // cache hit
-    if (auto it = self.hash_history.find(file); it != self.hash_history.end())
+    if (auto it = hash_history.find(file); it != hash_history.end())
         return it->second;
 
     std::ifstream in(file, std::ios::binary);
@@ -88,7 +92,7 @@ static uint64_t hash_file(Cache &self, const std::string &file) {
         h = hash64_combine(h, hash64(chunk, state));
     }
 
-    self.hash_history[file] = h;
+    hash_history[file] = h;
     return h;
 }
 
@@ -96,16 +100,16 @@ static uint64_t hash_modules(Cache &cache, const std::vector<std::string> &modul
     uint64_t h = fingerprint_seed;
 
     for (const auto &module : modules)
-        h = hash64_combine(h, hash_file(cache, cache.bmi_paths.at(module)));
+        h = hash64_combine(h, hash_file(cache.hash_history, cache.bmi_paths.at(module)));
 
     return h;
 }
 
-static uint64_t hash_depfiles(Cache &cache, const fs::path &depfile) {
+uint64_t hash_depfiles(std::unordered_map<std::string, uint64_t> &hash_history, const fs::path &depfile) {
     uint64_t h = fingerprint_seed;
 
     for (const auto &file : parse_depfile(depfile))
-        h = hash64_combine(h, hash_file(cache, file));
+        h = hash64_combine(h, hash_file(hash_history, file));
 
     return h;
 }
@@ -117,23 +121,51 @@ static Fingerprint make_fingerprint(Cache &cache, const CompileCommand &cc) {
     if (cc.file == "__dummy__.c")
         return fp;
 
-    fp.file = f("{:016x}", hash_file(cache, cc.file));
+    fp.file = f("{:016x}", hash_file(cache.hash_history, cc.file));
+    fp.deps = f("{:016x}", hash_depfiles(cache.hash_history, fs::path(cc.directory) / cc.depfile));
     fp.mods = f("{:016x}", hash_modules(cache, cc.modnames));
-    fp.deps = f("{:016x}", hash_depfiles(cache, fs::path(cc.directory) / cc.depfile));
 
     return fp;
 }
 
-static const std::unordered_map<std::string, Fingerprint> &fingerprint_of(Cache &self, const std::string &build_dir) {
-    if (auto it = self.fingerprint_map.find(build_dir); it != self.fingerprint_map.end())
-        return it->second;
+static Fingerprint make_fingerprint_with_bmi(Cache &cache, const CompileCommand &cc, std::string bmi) {
+    Fingerprint fp;
 
-    return self.fingerprint_map[build_dir] = Fingerprint::parse(build_dir);
+    fp.cmd = f("{:016x}", hash64(cc.command));
+    if (cc.file == "__dummy__.c")
+        return fp;
+
+    fp.mods = f("{:016x}", hash_file(cache.hash_history, bmi));
+
+    return fp;
 }
 
-static bool
-update_fingerprint(const std::unordered_map<std::string, Fingerprint> &fingerprints, CompileCommand &cc, const Fingerprint &fp) {
-    if (auto it = fingerprints.find(cc.output); it != fingerprints.end()) {
+static Fingerprint make_fingerprint_precompile(Cache &cache, const std::string &precompile_cmd, const CompileCommand &cc) {
+    Fingerprint fp;
+
+    fp.cmd = f("{:016x}", hash64(precompile_cmd));
+    if (cc.file == "__dummy__.c")
+        return fp;
+
+    fp.file = f("{:016x}", hash_file(cache.hash_history, cc.file));
+    fp.deps = f("{:016x}", hash_depfiles(cache.hash_history, fs::path(cc.directory) / cc.depfile));
+    fp.mods = f("{:016x}", hash_modules(cache, cc.modnames));
+
+    return fp;
+}
+
+std::unordered_map<std::string, Fingerprint> &
+fingerprint_of(std::unordered_map<std::string, std::unordered_map<std::string, Fingerprint>> &map, const std::string &build_dir) {
+    if (auto it = map.find(build_dir); it != map.end())
+        return it->second;
+
+    return map[build_dir] = Fingerprint::parse(build_dir);
+}
+
+static bool update_fingerprint(
+    const std::unordered_map<std::string, Fingerprint> &fingerprints, const std::string &output, const Fingerprint &fp
+) {
+    if (auto it = fingerprints.find(output); it != fingerprints.end()) {
         auto &cached = it->second;
         return fp.compare(cached);
     }
@@ -148,31 +180,33 @@ static void add_bmi_flags(const Cache &cache, const std::vector<std::string> &mo
 }
 
 static std::pair<CompileCommand, std::string> make_module_command(
-    const Target                   &self,
-    const Profile                  &profile,
-    const Cache                    &cache,
-    const fs::path                 &build_dir,
-    const fs::path                 &mod_path,
-    const std::string              &mod_name,
-    const std::vector<std::string> &bmi_flags
+    const Target                                 &self,
+    const Profile                                &profile,
+    Cache                                        &cache,
+    const fs::path                               &build_dir,
+    const fs::path                               &mod_path,
+    const std::string                            &mod_name,
+    const std::vector<std::string>               &bmi_flags,
+    std::unordered_map<std::string, Fingerprint> &fingerprints
 ) {
     CompileCommand cc;
 
-    cc.title         = self.title;
-    cc.is_precompile = true;
-    cc.directory     = build_dir.string();
-    cc.file          = (self.working_dir / mod_path).string();
-    cc.output        = std::to_string(cache.cppm_standard) + mod_path.string() + ".o";
-    cc.depfile       = std::to_string(cache.cppm_standard) + mod_path.string() + ".d";
-    cc.modnames      = self.transitive_modules;
+    cc.title     = self.title;
+    cc.directory = build_dir.string();
+    cc.file      = (self.working_dir / mod_path).string();
+    cc.output    = std::to_string(cache.cppm_standard) + "/" + mod_path.string() + ".o";
+    cc.depfile   = std::to_string(cache.cppm_standard) + "/" + mod_path.string() + ".d";
+    cc.modnames  = self.transitive_modules;
 
-    auto pcm = f("{}-{}.bmi", cache.cppm_standard, mod_name);
+    auto pcm = f("{}-{}.pcm", cache.cppm_standard, mod_name); // full bmi for compiling
+    auto bmi = f("{}-{}.bmi", cache.cppm_standard, mod_name); // reduced bmi for -fmodule-file
     std::replace(pcm.begin(), pcm.end(), ':', '-');
+    std::replace(bmi.begin(), bmi.end(), ':', '-');
 
     cc.command =
         f( //
-            "{} {} -std=c++{} -fmacro-prefix-map=\"{}\"=\"{}\" -x c++-module {} {} "
-            "-fmodule-output='{}' -o '{}' -c '{}' -MMD -MP -MF '{}'",
+            "{} {} -std=c++{} -fmacro-prefix-map=\"{}\"=\"{}\" {} {} "
+            "-o '{}' -c '{}'",
             profile.cxx,
             cache.common_flags,
             cache.cppm_standard,
@@ -180,13 +214,70 @@ static std::pair<CompileCommand, std::string> make_module_command(
             self.name,
             fmt::join(self.flags, " "),
             fmt::join(bmi_flags, " "),
-            pcm,
             cc.output,
-            cc.file,
-            cc.depfile
+            cc.file
         );
 
-    return {std::move(cc), std::move(pcm)};
+    cc.command_pcm =
+        f( //
+           // "{} {} -std=c++{} {} {} "
+            "{} {} -std=c++{} "
+            "-o '{}' -c '{}'",
+            profile.cxx,
+            cache.common_flags,
+            cache.cppm_standard,
+            // fmt::join(self.flags, " "), // TODO: should not needed here
+            // fmt::join(bmi_flags, " "),  // TODO: should not needed here
+            cc.output,
+            pcm
+        );
+
+    auto precompile_cmd =
+        f( //
+            "{} {} -std=c++{} -fmacro-prefix-map=\"{}\"=\"{}\" -MMD -MP -MF '{}' {} {} "
+            "-x c++-module --precompile -fmodules-reduced-bmi -fmodule-output='{}' -o '{}' '{}'",
+            profile.cxx,
+            cache.common_flags,
+            cache.cppm_standard,
+            self.working_dir,
+            self.name,
+            cc.depfile,
+            fmt::join(self.flags, " "),
+            fmt::join(bmi_flags, " "),
+            bmi,
+            pcm,
+            cc.file
+        );
+
+    auto fp = make_fingerprint_precompile(cache, precompile_cmd, cc);
+
+    auto nochanges = update_fingerprint(fingerprints, bmi, fp) && fs::exists(build_dir / pcm) && fs::exists(build_dir / bmi);
+
+    if (!nochanges) {
+        const fs::path output = cc.output;
+        const fs::path outdir = output.parent_path();
+
+        fs::create_directories(build_dir / outdir);
+
+        reproc::options opt;
+        opt.redirect.out.type = reproc::redirect::pipe;
+        opt.redirect.err.type = reproc::redirect::pipe;
+        opt.working_directory = cc.directory.c_str();
+
+        spdlog::info("precompiling: {}", mod_path.string());
+        std::string errmsg;
+        reproc::run(
+            std::vector<std::string_view>{"sh", "-c", precompile_cmd}, opt, reproc::sink::null, reproc::sink::string(errmsg)
+        );
+
+        if (!errmsg.empty()) {
+            cache.bmi_error += errmsg;
+        } else {
+            fingerprints[bmi] = std::move(fp);
+        }
+    }
+
+    return {std::move(cc), std::move(bmi)};
 }
 
 static bool output_is_stale(const fs::path &out, const std::vector<std::string> &objects, const Cache &cache) {
@@ -201,31 +292,83 @@ static bool output_is_stale(const fs::path &out, const std::vector<std::string> 
     return false;
 }
 
+std::vector<std::string> sort_modules(std::vector<std::string> &files, std::vector<Module> &modules);
+
 static bool configure_modules(
-    Target                                             &self,
-    const Profile                                      &profile,
-    Cache                                              &cache,
-    const fs::path                                     &build_dir,
-    std::vector<std::string>                           &bmi_flags,
-    std::vector<std::string>                           &objs,
-    const std::unordered_map<std::string, Fingerprint> &fingerprints
+    Target                                       &self,
+    const Profile                                &profile,
+    Cache                                        &cache,
+    const fs::path                               &build_dir,
+    std::vector<std::string>                     &bmi_flags,
+    std::vector<std::string>                     &objs,
+    std::unordered_map<std::string, Fingerprint> &fingerprints
 ) {
     bool recompile = false;
 
     std::vector<std::string> transitive_names;
+    std::vector<Module>      modules;
+
+    for (fs::path mod : self.mod) {
+        const auto fullpath = (self.working_dir / mod).string();
+        const auto hashed   = f("{:016x}", hash_file(cache.hash_history, fullpath));
+
+        auto &fp = fingerprints[mod.string()];
+
+        if (fp.file != hashed) {
+            const auto cc =
+                f( //
+                    "{} {} -std=c++{} -x c++-module {} -c '{}'",
+                    profile._module_compiler,
+                    cache.common_flags,
+                    cache.cppm_standard,
+                    fmt::join(self.flags, " "),
+                    fullpath
+                );
+
+            reproc::options opt;
+            opt.redirect.out.type = reproc::redirect::pipe;
+            opt.redirect.err.type = reproc::redirect::pipe;
+            opt.working_directory = self.working_dir.c_str();
+
+            std::string json;
+            std::string errmsg;
+            auto [status, ec] = reproc::run(
+                std::vector<std::string>{"sh", "-c", f("{} -format=p1689 -- {}", profile._module_scanner, cc)},
+                opt,
+                reproc::sink::string(json),
+                reproc::sink::string(errmsg)
+            );
+
+            if (status != 0 || ec) {
+                fmt::println(stderr, "{}", errmsg);
+                throw ferr("clang-scan-deps failed: file={:?} cc={:?}: {}", mod.string(), cc, errmsg);
+            }
+
+            auto p = cpx::yy_json::parse<p1689>(json);
+
+            fp.file            = hashed;
+            fp.module_.name    = p.name();
+            fp.module_.imports = p.deps();
+        }
+
+        modules.push_back(fp.module_);
+    }
+
+    self.modules = sort_modules(self.mod, modules);
 
     for (size_t i = 0; i < self.mod.size(); ++i) {
         const auto &mod_path = self.mod[i];
         const auto &mod_name = self.modules[i];
 
-        auto [cc, pcm] = make_module_command(self, profile, cache, build_dir, mod_path, mod_name, bmi_flags);
+        auto [cc, bmi] = make_module_command(self, profile, cache, build_dir, mod_path, mod_name, bmi_flags, fingerprints);
         push_unique(cc.modnames, transitive_names);
 
-        cache.bmi_paths[mod_name] = (build_dir / pcm).string();
+        cache.mod_paths[mod_name] = cc.file;
+        cache.bmi_paths[mod_name] = (build_dir / bmi).string();
 
-        cc.fp = make_fingerprint(cache, cc);
+        cc.fp = make_fingerprint_with_bmi(cache, cc, cache.bmi_paths.at(mod_name));
 
-        cc.is_done = update_fingerprint(fingerprints, cc, cc.fp) && fs::exists(build_dir / cc.output);
+        cc.is_done = update_fingerprint(fingerprints, cc.output, cc.fp) && fs::exists(build_dir / cc.output);
         recompile  = recompile || !cc.is_done;
 
         objs.push_back((build_dir / cc.output).string());
@@ -274,33 +417,33 @@ static CompileCommand make_source_command(
 
         cc.command =
             f( //
-                "{} {} -std=c++{} -fmacro-prefix-map=\"{}\"=\"{}\" {} {} "
-                "-o '{}' -c '{}' -MMD -MP -MF '{}'",
+                "{} {} -std=c++{} -fmacro-prefix-map=\"{}\"=\"{}\" -MMD -MP -MF '{}' "
+                "{} {} -o '{}' -c '{}'",
                 profile.cxx,
                 cache.common_flags,
                 cpp_standard,
                 self.working_dir,
                 self.name,
+                cc.depfile,
                 fmt::join(self.flags, " "),
                 flags_bmi,
                 cc.output,
-                cc.file,
-                cc.depfile
+                cc.file
             );
 
     } else if (ext == ".c" || ext == ".s" || ext == ".asm" || ext == ".S" || ext == ".m") {
         cc.command =
             f( //
-                "{} {} -fmacro-prefix-map=\"{}\"=\"{}\" {} "
-                "-o '{}' -c '{}' -MMD -MP -MF '{}'",
+                "{} {} -fmacro-prefix-map=\"{}\"=\"{}\" -MMD -MP -MF '{}' "
+                "{} -o '{}' -c '{}'",
                 profile.c,
                 cache.common_flags,
                 self.working_dir,
                 self.name,
+                cc.depfile,
                 fmt::join(self.flags, " "),
                 cc.output,
-                cc.file,
-                cc.depfile
+                cc.file
             );
     }
 
@@ -326,7 +469,7 @@ static bool configure_sources(
 
         cc.fp = make_fingerprint(cache, cc);
 
-        cc.is_done = update_fingerprint(fingerprints, cc, cc.fp) && fs::exists(build_dir / cc.output);
+        cc.is_done = update_fingerprint(fingerprints, cc.output, cc.fp) && fs::exists(build_dir / cc.output);
         recompile  = recompile || !cc.is_done;
 
         objs.push_back((build_dir / cc.output).string());
@@ -398,7 +541,7 @@ static bool configure_output(
         recompile = output_is_stale(build_dir / cc.output, self.link_objects, cache);
 
     cc.fp      = make_fingerprint(cache, cc);
-    cc.is_done = update_fingerprint(fingerprints, cc, cc.fp) && !recompile;
+    cc.is_done = update_fingerprint(fingerprints, cc.output, cc.fp) && !recompile;
 
     cache.recompiles[(build_dir / cc.output).string()] = !cc.is_done;
 
@@ -412,11 +555,11 @@ void Target::configure(const Profile &profile, Cache &cache, std::string_view ty
     const auto build_dir = fs::path(cache.directory) / "build" / profile.name / output_dir;
     fs::create_directories(build_dir);
 
-    auto &fingerprints = fingerprint_of(cache, build_dir);
+    auto &fingerprints = fingerprint_of(cache.fingerprint_map, build_dir);
 
     std::vector<std::string> objs;
     std::vector<std::string> archive_objects;
-    std::vector<std::string> bmi_flags = {"-fmodules-reduced-bmi"};
+    std::vector<std::string> bmi_flags;
     add_bmi_flags(cache, transitive_modules, bmi_flags);
 
     bool recompile  = false;

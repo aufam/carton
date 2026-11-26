@@ -7,13 +7,15 @@ module;
 
 module carton;
 
+uint64_t hash_depfiles(Cache &cache, const fs::path &depfile);
+
 void CompileCommand::compile() const {
     const fs::path output = this->output;
     const fs::path outdir = output.parent_path();
 
     fs::create_directories(directory / outdir);
 
-    std::string cmd = command;
+    std::string cmd = command_pcm.empty() ? command : command_pcm;
     if (!is_ar) {
         cmd += " -fdiagnostics-color=always";
     }

@@ -69,6 +69,7 @@ int Carton::execute(Cli &cli) {
     // TODO: skip download
     const auto start = std::chrono::steady_clock::now();
 
+    print_status("Configuring", "");
     try {
         auto ts = configure_package(profile, fs::current_path().string(), features, !no_default_features);
         push_unique(targets, ts);
@@ -84,14 +85,20 @@ int Carton::execute(Cli &cli) {
         spdlog::error("Failed to configure binaries: {}", e.what());
         return 1;
     }
+    print_end_progress();
+
+    if (cli.clean.has_value()) {
+        targets.front()->clean(profile, *cache);
+        return 0;
+    }
 
     auto &ccs = cache->compile_commands;
     auto  of  = std::ofstream("./compile_commands.json");
     of << cpx::yy_json::dump(ccs, pretty_two_spaces);
 
-    if (cli.clean.has_value()) {
-        targets.front()->clean(profile, *cache);
-        return 0;
+    if (!cache->bmi_error.empty()) {
+        fmt::println(stderr, "{}", cache->bmi_error);
+        return 1;
     }
 
     auto &fp_map    = cache->fingerprint_map;
@@ -101,17 +108,9 @@ int Carton::execute(Cli &cli) {
         }
     };
 
-    try {
-        CompileCommand::compile_multi(fp_map, ccs, true);
-    } catch (std::exception &e) {
-        fp_update();
-        spdlog::error("Failed to compile modules: {}", e.what());
-        return 1;
-    }
-
     if (build || run) {
         try {
-            CompileCommand::compile_multi(fp_map, ccs, false);
+            CompileCommand::compile_multi(fp_map, cache->hash_history, ccs);
         } catch (std::exception &e) {
             fp_update();
             spdlog::error("Failed to compile: {}", e.what());

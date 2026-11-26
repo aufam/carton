@@ -11,7 +11,7 @@ endif()
 
 option(CARTON_BUILD_TESTS  "Build tests" OFF)
 option(CARTON_REQUIREMENTS "Only populate requirements" OFF)
-option(CARTON_GITHUB_ACTION "Only populate requirements" OFF)
+option(CARTON_GITHUB_ACTION "GitHub Action mode" OFF)
 
 if (CARTON_REQUIREMENTS)
     message(STATUS "Setting up requirements...")
@@ -20,7 +20,6 @@ else()
 endif()
 
 if(CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
-    add_compile_options("-fmodules-reduced-bmi")
     if (APPLE AND CARTON_GITHUB_ACTION)
         add_compile_options("--config-system-dir=/opt/homebrew/etc/clang")
     endif()
@@ -99,7 +98,7 @@ target_include_directories(dotenv INTERFACE ${dotenv_SOURCE_DIR}/include)
 CPMAddPackage(
     NAME            cpx
     GIT_REPOSITORY  "https://github.com/aufam/cpx"
-    GIT_TAG         v0.1.0
+    GIT_TAG         v0.2.0
     OPTIONS         "CPX_MODULES ON"
 )
 
@@ -110,7 +109,7 @@ if (CARTON_BUILD_TESTS)
         GIT_TAG         v1.15.2
         OPTIONS         "INSTALL_GTEST OFF"
     )
-    target_compile_options(gtest_main PUBLIC -Wno-character-conversion)
+    target_compile_options(gtest PUBLIC -Wno-character-conversion)
 endif()
 
 # only setup the exeternal libraries
@@ -158,13 +157,17 @@ if(GIT_FOUND)
     )
 else()
     message(WARNING "Git executable not found. CARTON_COMMIT and CARTON_COMMIT_DATE will be empty.")
-    set(GIT_COMMIT_SHORT "")
-    set(GIT_COMMIT_DATE "")
+    set(CARTON_COMMIT "")
+    set(CARTON_COMMIT_DATE "")
 endif()
 
 # build info target
 add_library(carton_build src/build/build.cpp)
-target_compile_options(carton_build PRIVATE -DCARTON_VERSION="${PROJECT_VERSION}" -DCARTON_COMMIT="${CARTON_COMMIT}" -DCARTON_COMMIT_DATE="${CARTON_COMMIT_DATE}")
+target_compile_options(carton_build PRIVATE
+    -DCARTON_VERSION="${PROJECT_VERSION}"
+    -DCARTON_COMMIT="${CARTON_COMMIT}"
+    -DCARTON_COMMIT_DATE="${CARTON_COMMIT_DATE}"
+)
 
 # exe target
 add_executable(carton_exe src/main.cpp)
