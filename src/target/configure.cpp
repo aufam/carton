@@ -131,7 +131,7 @@ static Fingerprint make_fingerprint(Cache &cache, const CompileCommand &cc) {
 static Fingerprint make_fingerprint_with_bmi(Cache &cache, const CompileCommand &cc, std::string bmi) {
     Fingerprint fp;
 
-    fp.cmd = f("{:016x}", hash64(cc.command));
+    fp.cmd = f("{:016x}", hash64(cc.command_pcm));
     if (cc.file == "__dummy__.c")
         return fp;
 
