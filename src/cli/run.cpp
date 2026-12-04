@@ -32,8 +32,14 @@ int Carton::run(Cli::Run &r) {
 
     r.args.insert(r.args.begin(), t.executable);
 
+    reproc::options options;
+    if (auto &libs = cache->ld_library_path; !libs.empty())
+        options.env.extra = std::vector{
+            std::make_pair(std::string_view("LD_LIBRARY_PATH"), fmt::format("{}", fmt::join(libs, ";"))),
+        };
+
     print_status("Running", exe);
-    auto [status, ec] = reproc::run(r.args);
+    auto [status, ec] = reproc::run(r.args, options);
     if (ec)
         return -1;
 

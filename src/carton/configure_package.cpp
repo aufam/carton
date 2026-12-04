@@ -103,7 +103,7 @@ std::vector<Target *> Carton::configure_package(
                 d.version = v;
         }
 
-        auto &target       = *(targets[package.name] = Target::New(lib));
+        auto &target       = *(targets[package.name] = Target::New(*cache, lib));
         target.name        = package.name;
         target.title       = display_name(package.name, lib, &package);
         target.output_name = package.name;
@@ -127,7 +127,7 @@ std::vector<Target *> Carton::configure_package(
 
         auto [p, working_dir] = resolve_dep(name, d);
 
-        auto &target       = *(targets[target_name] = Target::New(d));
+        auto &target       = *(targets[target_name] = Target::New(*cache, d));
         bool  is_interface = target.is_interface();
 
         if (this->lib.path == d.path) {
@@ -201,7 +201,7 @@ std::vector<Target *> Carton::configure_extras(
 
         auto [p, working_dir] = self.resolve_dep(name, d);
 
-        auto &target = *(self.targets[target_name] = Target::New(d));
+        auto &target = *(self.targets[target_name] = Target::New(*cache, d));
         push_unique(res, &target, true);
         bool is_interface = target.is_interface();
 

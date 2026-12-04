@@ -287,7 +287,8 @@ static bool output_is_stale(const fs::path &out, const std::vector<std::string> 
         return true;
 
     for (const auto &o : objects) {
-        if (cache.recompiles.at(o))
+        auto it = cache.recompiles.find(o);
+        if (it != cache.recompiles.end() && it->second)
             return true;
     }
 

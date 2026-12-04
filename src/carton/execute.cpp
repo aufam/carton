@@ -69,7 +69,7 @@ int Carton::execute(Cli &cli) {
     // TODO: skip download
     const auto start = std::chrono::steady_clock::now();
 
-    print_status("Configuring", "");
+    print_status("Configuring", fmt::format("{}{}", package.name, package.version.empty() ? "" : " v" + package.version));
     try {
         auto ts = configure_package(profile, fs::current_path().string(), features, !no_default_features);
         push_unique(targets, ts);
@@ -116,17 +116,16 @@ int Carton::execute(Cli &cli) {
             spdlog::error("Failed to compile: {}", e.what());
             return 1;
         }
-
-        std::string profile_info = profile.opt_level == 0 ? "unoptimized" : "optimized";
-        if (profile.debug)
-            profile_info += " + debuginfo";
-        if (!profile.sanitize.empty())
-            profile_info += f(" + sanitize({})", fmt::join(profile.sanitize, ","));
-
-        std::chrono::duration<double> elapsed = std::chrono::steady_clock::now() - start;
-        print_status("Finished", f("`{}` profile [{}] target(s) in {:.2f}", profile.name, profile_info, elapsed.count()));
     }
     fp_update();
+
+    std::string profile_info = profile.opt_level == 0 ? "unoptimized" : "optimized";
+    if (profile.debug)
+        profile_info += " + debuginfo";
+    if (!profile.sanitize.empty())
+        profile_info += f(" + sanitize({})", fmt::join(profile.sanitize, ","));
+    std::chrono::duration<double> elapsed = std::chrono::steady_clock::now() - start;
+    print_status("Finished", f("`{}` profile [{}] target(s) in {:.2f}", profile.name, profile_info, elapsed.count()));
 
     if (cli.tree) {
         std::unordered_set<Target *> history;

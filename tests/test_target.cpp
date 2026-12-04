@@ -34,12 +34,13 @@ TEST(TargetTest, IsInterface) {
 }
 
 TEST(TargetTest, NewFromDependencyFlagsAndIncludes) {
+    Cache      cache;
     Dependency dep;
     dep.path  = ".";
     dep.flags = {"public:-DFEATURE_ENABLED", "-DINTERNAL_ONLY"};
     dep.inc   = {"public:include", "src/internal"};
 
-    auto target = Target::New(dep);
+    auto target = Target::New(cache, dep);
     ASSERT_NE(target, nullptr);
     EXPECT_EQ(target->working_dir, ".");
 
@@ -60,12 +61,13 @@ TEST(TargetTest, NewFromDependencyFlagsAndIncludes) {
 }
 
 TEST(TargetTest, NewFromDependencySourceFiltering) {
+    Cache      cache;
     Dependency dep;
     dep.path = ".";
     // Target::New calls expand_path with check_exist=true, so we use actual existing files in carton repo
     dep.src  = {"src/main.cpp", "CMakeLists.txt", "README.md"};
 
-    auto target = Target::New(dep);
+    auto target = Target::New(cache, dep);
     ASSERT_NE(target, nullptr);
 
     // main.* should be filtered out
@@ -74,11 +76,12 @@ TEST(TargetTest, NewFromDependencySourceFiltering) {
 }
 
 TEST(TargetTest, NewFromDependencyOsPrefix) {
+    Cache      cache;
     Dependency dep;
     dep.path       = ".";
     dep.link_flags = {"linux:-lrt", "win:-lws2_32", "osx:-framework Cocoa", "-lm"};
 
-    auto target = Target::New(dep);
+    auto target = Target::New(cache, dep);
     ASSERT_NE(target, nullptr);
 
 #if defined(__linux__)

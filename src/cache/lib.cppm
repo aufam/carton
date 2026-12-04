@@ -46,4 +46,7 @@ export struct Cache {
 
     /// bmi compilation error
     mutable std::string bmi_error;
+
+    /// collect third party shared libraries location
+    std::vector<std::string> ld_library_path;
 };

@@ -201,6 +201,8 @@ int Carton::Cartonx(int argc, char **argv) {
 
     const auto start = std::chrono::steady_clock::now();
 
+    print_status("Configuring", with_compile_commands ? argv[2] : argv[1]);
+
     // collect lib targets
     std::vector<Target *> targets;
     try {

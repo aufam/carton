@@ -65,7 +65,7 @@ export struct Target {
 
     Target() = default;
 
-    static std::unique_ptr<Target> New(const Dependency &dep);
+    static std::unique_ptr<Target> New(Cache &cache, const Dependency &dep);
     static std::unique_ptr<Target> New(const std::string &working_dir, const Binary &bin);
 
     void add_dependency(Target &other, bool public_ = false, bool extend = false);

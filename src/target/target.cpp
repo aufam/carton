@@ -35,7 +35,7 @@ static bool check_os_continue(std::string &str) {
     return false;
 }
 
-static void apply(Target &self, const Dependency &dep) {
+static void apply(Cache &cache, Target &self, const Dependency &dep) {
     if (!dep.pre.empty()) {
         spdlog::info("running pre command for dep={:?} pre={:?}", dep.name, dep.pre);
 
@@ -114,18 +114,19 @@ static void apply(Target &self, const Dependency &dep) {
         if (check_os_continue(str))
             continue;
 
-        if (auto path = fs::path(str); path.is_absolute()) {
-            push_back_unique(self.link_objects, path.lexically_normal().string());
-        } else {
-            push_back_unique(self.link_objects, (working_dir / path).lexically_normal().string());
+        auto path = fs::path(str);
+        if (path.is_relative()) {
+            path = working_dir / path;
         }
+        push_back_unique(self.link_objects, path.lexically_normal().string());
+        push_back_unique(cache.ld_library_path, path.parent_path().lexically_normal().string());
     }
 }
 
-std::unique_ptr<Target> Target::New(const Dependency &dep) {
+std::unique_ptr<Target> Target::New(Cache &cache, const Dependency &dep) {
     auto target         = std::make_unique<Target>();
     target->working_dir = dep.path;
-    apply(*target, dep);
+    apply(cache, *target, dep);
     return target;
 }
 
