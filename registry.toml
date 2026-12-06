@@ -61,7 +61,14 @@ repository = "https://github.com/aufam/mup"
 license = "MIT"
 license-file = "LICENSE"
 readme = "README.md"
-versions = ["0.1.0"]
+versions = [
+    "0.1.5",
+    "0.1.4",
+    "0.1.3",
+    "0.1.2",
+    "0.1.1",
+    "0.1.0",
+]
 
 [mup.lib]
 git = "https://github.com/aufam/mup"
