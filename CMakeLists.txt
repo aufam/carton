@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.28 FATAL_ERROR)
 
 project(carton
-    VERSION     0.2.0
+    VERSION     0.2.1
     LANGUAGES   C CXX
 )
 

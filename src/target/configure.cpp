@@ -504,13 +504,13 @@ static bool configure_output(
         cc.output = self.output_name;
         cc.command =
             f( //
-                "{} -o \"{}\" {} {} \"{}\" \"{}\"",
+                "{} -o \"{}\" {} {} {} {}",
                 profile.cxx,
                 cc.output,
                 cache.common_link_flags,
                 fmt::join(self.link_flags, " "),
-                fmt::join(objs, "\" \""),
-                fmt::join(self.link_objects, "\" \"")
+                objs.empty() ? "" : f("\"{}\"", fmt::join(objs, "\" \"")),
+                self.link_objects.empty() ? "" : f("\"{}\"", fmt::join(self.link_objects, "\" \""))
             );
 
         self.executable = (build_dir / cc.output).string();
@@ -518,13 +518,13 @@ static bool configure_output(
         cc.output = "lib" + self.output_name + ".so";
         cc.command =
             f( //
-                "{} -shared -o \"{}\" {} {} \"{}\" \"{}\"",
+                "{} -shared -o \"{}\" {} {} {} {}",
                 profile.cxx,
                 cc.output,
                 cache.common_link_flags,
                 fmt::join(self.link_flags, " "),
-                fmt::join(objs, "\" \""),
-                fmt::join(self.link_objects, "\" \"")
+                objs.empty() ? "" : f("\"{}\"", fmt::join(objs, "\" \"")),
+                self.link_objects.empty() ? "" : f("\"{}\"", fmt::join(self.link_objects, "\" \""))
             );
     } else {
         if (objs.empty())
